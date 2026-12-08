@@ -1,38 +1,38 @@
 package filter
 
 import (
-	"github.com/fsnotify/fsevents"
+	"github.com/lukasschwab/cork/pkg/event"
 )
 
 var (
-	Trivial Func = func(_ fsevents.Event) bool {
+	Trivial Func = func(_ event.Event) bool {
 		return true
 	}
 )
 
 // TODO: consider conversion to an interface.
-type Func func(fsevents.Event) bool
+type Func func(event.Event) bool
 
 func (f Func) Or(other Func) Func {
-	return func(e fsevents.Event) bool {
+	return func(e event.Event) bool {
 		return f(e) || other(e)
 	}
 }
 
 func (f Func) And(other Func) Func {
-	return func(e fsevents.Event) bool {
+	return func(e event.Event) bool {
 		return f(e) && other(e)
 	}
 }
 
 func Not(filter Func) Func {
-	return func(e fsevents.Event) bool {
+	return func(e event.Event) bool {
 		return !filter(e)
 	}
 }
 
 func All(filters ...Func) Func {
-	return func(e fsevents.Event) bool {
+	return func(e event.Event) bool {
 		for _, f := range filters {
 			if !f(e) {
 				return false
@@ -43,7 +43,7 @@ func All(filters ...Func) Func {
 }
 
 func Any(filters ...Func) Func {
-	return func(e fsevents.Event) bool {
+	return func(e event.Event) bool {
 		for _, f := range filters {
 			if f(e) {
 				return true

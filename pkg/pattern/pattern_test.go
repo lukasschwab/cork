@@ -3,6 +3,7 @@ package pattern_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/lukasschwab/cork/pkg/pattern"
@@ -28,6 +29,8 @@ func TestGetStaticPrefix(t *testing.T) {
 		"/inter/pre*":    "/inter",
 		"/inter/pre*suf": "/inter",
 		"/inter/*suf":    "/inter",
+		"/inter/?.go":    "/inter",
+		"/inter/[ab].go": "/inter",
 
 		// Local, no wildcard
 		"inter": filepath.Join(wd, "inter"),
@@ -53,10 +56,28 @@ func TestGetStaticPrefix(t *testing.T) {
 
 	for input, expected := range cases {
 		t.Run(input, func(t *testing.T) {
+			if strings.HasPrefix(input, "/") {
+				input = filepath.VolumeName(wd) + filepath.FromSlash(input)
+				expected = filepath.VolumeName(wd) + filepath.FromSlash(expected)
+			}
 			p, err := pattern.FromString(input)
 			assert.Nil(t, err)
 			res := p.StaticPrefixPath()
 			assert.Equal(t, expected, res)
 		})
+	}
+}
+
+func TestWatchRootUsesExistingAncestor(t *testing.T) {
+	root := t.TempDir()
+	for _, spec := range []string{"missing.txt", filepath.Join("missing", "*.go")} {
+		p, err := pattern.FromString(filepath.Join(root, spec))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := p.WatchRoot()
+		if err != nil || got != root {
+			t.Fatalf("%s: WatchRoot() = %q, %v; want %q", spec, got, err, root)
+		}
 	}
 }

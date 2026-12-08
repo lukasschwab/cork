@@ -5,8 +5,8 @@ go 1.23.3
 require (
 	github.com/charmbracelet/lipgloss v1.0.0
 	github.com/charmbracelet/log v0.4.0
-	github.com/fsnotify/fsevents v0.2.0
 	github.com/kballard/go-shellquote v0.0.0-20180428030007-95032a82bc51
+	github.com/syncthing/notify v0.0.0-20250528144937-c7027d4f7465
 )
 
 require (
