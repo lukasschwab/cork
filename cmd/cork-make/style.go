@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 
 	"github.com/charmbracelet/lipgloss"
-	"github.com/fsnotify/fsevents"
+	"github.com/lukasschwab/cork/pkg/event"
 )
 
 var (
@@ -23,7 +23,7 @@ func printConfigPair(pair configPair) {
 	fmt.Println(configStyle.Render(pair.String()))
 }
 
-func printEvent(e fsevents.Event, cmdString string) {
-	summary := fmt.Sprintf("[%d] %s → %s", e.ID, e.Path, cmdString)
+func printEvent(e event.Event, cmdString string) {
+	summary := fmt.Sprintf("[%s] %s → %s", e.Flags, e.Path, cmdString)
 	fmt.Println(eventStyle.Render(summary))
 }

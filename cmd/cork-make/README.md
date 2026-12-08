@@ -13,6 +13,10 @@ In this subdirectory, run:
 $ go install
 ```
 
+`cork-make` uses native filesystem notifications on macOS, Linux, and Windows.
+Changes to the same path are coalesced over a 200 ms window. Commands that write
+to paths they watch can retrigger themselves.
+
 ## Usage
 
 `cork-make` maps at least one pattern to each command.

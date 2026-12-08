@@ -8,9 +8,9 @@ import (
 	"syscall"
 
 	"github.com/charmbracelet/log"
-	"github.com/fsnotify/fsevents"
 	"github.com/kballard/go-shellquote"
 	"github.com/lukasschwab/cork/pkg/cork"
+	"github.com/lukasschwab/cork/pkg/event"
 	"github.com/lukasschwab/cork/pkg/filter"
 	"github.com/lukasschwab/cork/pkg/pattern"
 )
@@ -20,10 +20,12 @@ func main() {
 	printConfigHeading()
 
 	pairs := parse(os.Args[1:])
-	watch(pairs)
+	watcher := watch(pairs)
+	defer watcher.Stop()
 
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(sigChan)
 	<-sigChan
 }
 
@@ -79,7 +81,7 @@ func parse(args []string) (parsed []configPair) {
 	return parsed
 }
 
-func watch(pairs []configPair) {
+func watch(pairs []configPair) *cork.Watcher {
 	patterns := []pattern.Pattern{}
 	actions := make([]cork.Action, len(pairs))
 
@@ -90,16 +92,11 @@ func watch(pairs []configPair) {
 	}
 	println()
 
-	go func() {
-		watcher := cork.Watcher{
-			Paths:   patterns,
-			Filters: []filter.Func{},
-			Actions: actions,
-		}
-		if err := watcher.Watch(); err != nil {
-			log.Fatalf("Failed to init watcher: %v", err)
-		}
-	}()
+	watcher := &cork.Watcher{Paths: patterns, Actions: actions}
+	if err := watcher.Watch(); err != nil {
+		log.Fatalf("Failed to init watcher: %v", err)
+	}
+	return watcher
 }
 
 // TODO: consider a flag for enabling async exec; ruins output order.
@@ -109,7 +106,7 @@ func execCommandAction(cmdString string) (cork.Action, error) {
 		return cork.Action{}, err
 	}
 
-	callback := func(e fsevents.Event) {
+	callback := func(e event.Event) {
 		printEvent(e, cmdString)
 		out, err := exec.Command(splitCmd[0], splitCmd[1:]...).Output()
 		if err != nil {

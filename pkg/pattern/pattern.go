@@ -2,10 +2,11 @@ package pattern
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
-	"github.com/fsnotify/fsevents"
+	"github.com/lukasschwab/cork/pkg/event"
 	"github.com/lukasschwab/cork/pkg/filter"
 )
 
@@ -29,9 +30,19 @@ func (p Pattern) Filter() filter.Func {
 		panic(fmt.Errorf("invalid pattern: %w", err))
 	}
 
-	return func(e fsevents.Event) bool {
+	// Notify reports real paths, whereas patterns can be relative to a symlink
+	// (including macOS's /tmp and /var aliases).
+	root, _ := p.WatchRoot()
+	realRoot, _ := filepath.EvalSymlinks(root)
+	return func(e event.Event) bool {
 		// Pattern is valid: checked above.
 		match, _ := filepath.Match(pattern, e.Path)
+		if !match && realRoot != "" && realRoot != root {
+			rel, err := filepath.Rel(realRoot, e.Path)
+			if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+				match, _ = filepath.Match(pattern, filepath.Join(root, rel))
+			}
+		}
 		return match
 	}
 }
@@ -39,10 +50,42 @@ func (p Pattern) Filter() filter.Func {
 // StaticPrefixPath makes a best effort at getting a low, non-wildcard path to
 // watch. The lower it is, the fewer superfluous events it'll receive.
 func (p Pattern) StaticPrefixPath() string {
-	// Drop anything after a `*` wildcard.
-	if i := strings.Index(string(p), "*"); i != -1 {
+	if i := globIndex(string(p)); i != -1 {
 		prefix, _ := filepath.Split(string(p)[:i])
 		return filepath.Clean(prefix)
 	}
 	return string(p)
+}
+
+func globIndex(p string) int {
+	// An escaped glob character is not a wildcard, but the escaped string is
+	// not a literal directory name either. Watch its parent.
+	meta := "*?["
+	if filepath.Separator != '\\' {
+		meta += `\`
+	}
+	return strings.IndexAny(p, meta)
+}
+
+// WatchRoot returns an existing directory from which to watch this pattern.
+// Watch literal files through their parent to pick up deletion and replacement.
+func (p Pattern) WatchRoot() (string, error) {
+	dir := p.StaticPrefixPath()
+	if globIndex(string(p)) == -1 {
+		dir = filepath.Dir(dir)
+	}
+	for {
+		info, err := os.Stat(dir)
+		if err == nil && info.IsDir() {
+			return dir, nil
+		}
+		parent := filepath.Dir(dir)
+		if err != nil && (!os.IsNotExist(err) || parent == dir) {
+			return "", err
+		}
+		if err == nil && parent == dir {
+			return "", fmt.Errorf("%q is not a directory", dir)
+		}
+		dir = parent
+	}
 }
